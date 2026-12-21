@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Индикатор уровня 1–25</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f5f7;
+    --fg: #1b1d22;
+    --muted: #777e89;
+    --off: #dfe2e8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#15171b; --fg:#f1f2f4; --muted:#9aa0ab; --off:#2a2d34; }
+  }
+  * { box-sizing:border-box }
+  body {
+    min-height:100vh; margin:0; display:grid; place-items:center;
+    background:var(--bg); color:var(--fg);
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  .app { display:flex; align-items:center; gap:28px; padding:24px }
+  .readout { min-width:120px; text-align:center }
+  .number {
+    font-size:clamp(72px,13vw,96px); font-weight:750; line-height:1;
+    letter-spacing:-5px; transition:color .15s,text-shadow .15s;
+  }
+  .caption { margin-top:8px; color:var(--muted); font-size:15px }
+  .scale {
+    display:flex; flex-direction:column-reverse; gap:5px;
+    touch-action:none; user-select:none; cursor:ns-resize;
+    outline:none;
+  }
+  .step {
+    width:clamp(88px,18vw,120px); height:18px; border-radius:5px;
+    background:var(--off); transition:background .12s,box-shadow .12s;
+  }
+  .step.active { background:var(--step-color); box-shadow:0 0 13px -3px var(--step-color) }
+  .scale:focus-visible { outline:3px solid var(--fg); outline-offset:6px; border-radius:5px }
+  .controls { display:flex; flex-direction:column; gap:10px }
+  button {
+    width:44px; height:44px; border:1px solid var(--off); border-radius:12px;
+    background:transparent; color:var(--fg); font-size:21px; cursor:pointer;
+  }
+  button:hover { background:color-mix(in srgb,var(--fg) 8%,transparent) }
+  button:active { transform:scale(.96) }
+  @media(max-width:360px) { .app{gap:16px;padding:12px}.readout{min-width:90px} }
+</style>
+</head>
+<body>
+<main class="app">
+  <section class="readout" aria-live="polite">
+    <div class="number" id="number">1</div>
+    <div class="caption">из 25</div>
+  </section>
+
+  <div class="scale" id="scale" role="slider" tabindex="0"
+       aria-label="Уровень" aria-valuemin="1" aria-valuemax="25" aria-valuenow="1"></div>
+
+  <div class="controls">
+    <button id="up" type="button" aria-label="Увеличить уровень">▲</button>
+    <button id="down" type="button" aria-label="Уменьшить уровень">▼</button>
+  </div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const MAX_LEVEL = 25;
+  const scale = document.querySelector("#scale");
+  const number = document.querySelector("#number");
+  const up = document.querySelector("#up");
+  const down = document.querySelector("#down");
+  let level = 1;
+  let dragging = false;
+
+  // Цвет меняется от красного (1) через жёлтый (13) к зелёному (25).
+  function levelColor(value) {
+    const hue = Math.round((value - 1) / (MAX_LEVEL - 1) * 120);
+    return `hsl(${hue} 85% 48%)`;
+  }
+
+  const bars = [];
+  for (let i = 1; i <= MAX_LEVEL; i++) {
+    const bar = document.createElement("div");
+    bar.className = "step";
+    bar.style.setProperty("--step-color", levelColor(i));
+    bar.dataset.level = String(i);
+    scale.append(bar);
+    bars.push(bar);
+  }
+
+  function setLevel(value) {
+    level = Math.max(1, Math.min(MAX_LEVEL, Math.round(value)));
+    bars.forEach((bar, index) => {
+      bar.classList.toggle("active", index < level);
+    });
+    number.textContent = String(level);
+    number.style.color = levelColor(level);
+    number.style.textShadow = `0 0 24px ${levelColor(level)}55`;
+    scale.setAttribute("aria-valuenow", String(level));
+  }
+
+  function setFromPointer(clientY) {
+    const rect = scale.getBoundingClientRect();
+    const ratio = 1 - (clientY - rect.top) / rect.height;
+    setLevel(Math.ceil(Math.max(0, Math.min(1, ratio)) * MAX_LEVEL));
+  }
+
+  scale.addEventListener("pointerdown", event => {
+    dragging = true;
+    scale.setPointerCapture(event.pointerId);
+    setFromPointer(event.clientY);
+  });
+  scale.addEventListener("pointermove", event => {
+    if (dragging) setFromPointer(event.clientY);
+  });
+  function stopDragging() { dragging = false; }
+  scale.addEventListener("pointerup", stopDragging);
+  scale.addEventListener("pointercancel", stopDragging);
+
+  scale.addEventListener("keydown", event => {
+    if (["ArrowUp", "ArrowRight"].includes(event.key)) {
+      setLevel(level + 1); event.preventDefault();
+    } else if (["ArrowDown", "ArrowLeft"].includes(event.key)) {
+      setLevel(level - 1); event.preventDefault();
+    } else if (event.key === "Home") {
+      setLevel(1); event.preventDefault();
+    } else if (event.key === "End") {
+      setLevel(MAX_LEVEL); event.preventDefault();
+    }
+  });
+
+  up.addEventListener("click", () => setLevel(level + 1));
+  down.addEventListener("click", () => setLevel(level - 1));
+  setLevel(1);
+})();
+</script>
+</body>
+</html>
