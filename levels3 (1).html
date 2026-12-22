@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Уровни 1–25</title>
+<meta name="claude:search" content="Вертикальный переключатель уровней от 1 до 25. Нажимайте на ступени или двигайте ползунок: цвет плавно меняется снизу вверх с красного через жёлтый на зелёный. Похож на индикатор уровня или шкалу громкости.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f5f7;--fg:#1b1d22;--off:#dfe2e8;--muted:#6b7280;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15171b;--fg:#f1f2f4;--off:#2a2d34;--muted:#9aa0ab}}
+:root[data-theme="dark"]{--bg:#15171b;--fg:#f1f2f4;--off:#2a2d34;--muted:#9aa0ab}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center}
+.wrap{display:flex;gap:28px;align-items:center;padding:16px}
+.value{display:flex;flex-direction:column;align-items:center;min-width:110px}
+.num{font-size:88px;font-weight:700;line-height:1;transition:color .15s}
+.sub{color:var(--muted);margin-top:6px;font-size:15px}
+.stack{position:relative;display:flex;flex-direction:column-reverse;gap:5px;touch-action:none;cursor:pointer;user-select:none}
+.step{width:120px;height:18px;border-radius:5px;background:var(--off);transition:background .12s,transform .12s}
+.step.on{background:var(--c);box-shadow:0 0 14px -3px var(--c)}
+.step{position:relative}
+.num{position:relative}
+.value.burn .num{animation:shake .08s linear infinite;text-shadow:0 0 calc(10px + var(--f)*40px) rgba(255,110,20,calc(.4 + var(--f)*.6)),0 0 calc(var(--f)*18px) rgba(255,200,40,var(--f))}
+.numbox{position:relative}
+#fire{position:absolute;left:50%;top:50%;width:300px;height:260px;transform:translate(-50%,-50%);pointer-events:none;z-index:2}
+.num{z-index:1}
+@keyframes shake{0%{transform:translate(calc(var(--f)*-7px),calc(var(--f)*3px))}50%{transform:translate(calc(var(--f)*7px),calc(var(--f)*-3px))}100%{transform:translate(calc(var(--f)*-7px),calc(var(--f)*-3px))}}
+@keyframes flick{from{transform:translateX(-50%) scale(.88) rotate(-4deg)}to{transform:translateX(-50%) scale(1.1) rotate(4deg)}}
+@media (prefers-reduced-motion:reduce){.value.burn .num,.value.burn .num::after{animation:none}}
+.num{text-shadow:0 0 28px color-mix(in srgb,currentColor 35%,transparent)}
+.ends{display:flex;flex-direction:column;justify-content:space-between;align-self:stretch;color:var(--muted);font-size:13px;padding:2px 0}
+.btns{display:flex;flex-direction:column;gap:10px}
+button{width:44px;height:44px;border-radius:12px;border:1px solid var(--off);background:transparent;color:var(--fg);font-size:22px;cursor:pointer}
+button:focus-visible,.stack:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="value"><div class="numbox"><canvas id="fire" width="300" height="260"></canvas><div class="num" id="num">1</div></div><div class="sub">из 25</div></div>
+  <div class="stack" id="stack" tabindex="0" role="slider" aria-valuemin="1" aria-valuemax="25" aria-valuenow="1" aria-label="Уровень"></div>
+  <div class="btns">
+    <button id="up" aria-label="Выше">▲</button>
+    <button id="down" aria-label="Ниже">▼</button>
+  </div>
+</div>
+<script>
+const N=25, stack=document.getElementById('stack'), num=document.getElementById('num');
+let level=1;
+function color(i){ // 1 -> red (0deg), 13 -> yellow (60deg), 25 -> green (120deg)
+  const h=Math.round((i-1)/(N-1)*120);
+  return `hsl(${h} 85% 48%)`;
+}
+const steps=[];
+for(let i=1;i<=N;i++){
+  const d=document.createElement('div');
+  d.className='step'; d.style.setProperty('--c',color(i)); d.style.setProperty('--f',Math.max(0,(11-i)/10)); d.dataset.i=i;
+  stack.appendChild(d); steps.push(d);
+}
+function set(v){
+  level=Math.max(1,Math.min(N,v));
+  steps.forEach((s,k)=>{s.classList.toggle('on',k+1<=level)});
+  const box=num.closest('.value'),hot=stack.classList.contains('drag')&&level<=10,ff=level<=10?(11-level)/10:0;
+  box.style.setProperty('--f',ff); box.classList.toggle('burn',hot); fire.on=hot; fire.f=ff;
+  num.textContent=level; num.style.color=color(level);
+  stack.setAttribute('aria-valuenow',level);
+}
+function fromPoint(y){
+  const r=stack.getBoundingClientRect();
+  const t=1-(y-r.top)/r.height;
+  set(Math.ceil(t*N));
+}
+let drag=false;
+stack.addEventListener('pointerdown',e=>{drag=true;stack.classList.add('drag');stack.setPointerCapture(e.pointerId);fromPoint(e.clientY)});
+stack.addEventListener('pointermove',e=>{if(drag)fromPoint(e.clientY)});
+const endDrag=()=>{drag=false;stack.classList.remove('drag');set(level)};
+stack.addEventListener('pointerup',endDrag);
+stack.addEventListener('pointercancel',endDrag);
+stack.addEventListener('keydown',e=>{
+  if(e.key==='ArrowUp'||e.key==='ArrowRight'){set(level+1);e.preventDefault()}
+  if(e.key==='ArrowDown'||e.key==='ArrowLeft'){set(level-1);e.preventDefault()}
+});
+document.getElementById('up').onclick=()=>set(level+1);
+document.getElementById('down').onclick=()=>set(level-1);
+const W=300,H=260,fire={on:false,f:0},cv=document.getElementById('fire'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let frame=()=>{};
+(function(){
+if(typeof THREE==='undefined')return;
+const R=Math.random,dpr=Math.min(window.devicePixelRatio||1,2);
+const ren=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});
+ren.setPixelRatio(dpr);ren.setSize(W,H,false);ren.setClearColor(0x000000,0);
+const scene=new THREE.Scene(),FOV=40,DIST=(H/2)/Math.tan(FOV/2*Math.PI/180);
+const cam=new THREE.PerspectiveCamera(FOV,W/H,10,2000);cam.position.set(0,0,DIST);
+const vs=`attribute float aSize;attribute float aLife;varying float vLife;varying float vZ;uniform float uPx;uniform float uDist;
+void main(){vLife=aLife;vZ=position.z;vec4 mv=modelViewMatrix*vec4(position,1.0);gl_PointSize=aSize*uPx*uDist/(-mv.z);gl_Position=projectionMatrix*mv;}`;
+const fs=`precision mediump float;varying float vLife;varying float vZ;uniform float uSpark;
+void main(){vec2 d=gl_PointCoord-.5;float r=length(d)*2.0;if(r>1.0)discard;
+float soft=uSpark>.5?pow(1.0-r,1.2):pow(1.0-r,2.0);float t=1.0-vLife;
+vec3 c=mix(vec3(1.0,.96,.67),vec3(1.0,.63,.16),smoothstep(0.,.4,t));
+c=mix(c,vec3(.88,.22,.05),smoothstep(.35,.8,t));c=mix(c,vec3(.35,.08,.04),smoothstep(.75,1.,t));
+if(uSpark>.5)c=mix(vec3(1.,.95,.7),vec3(1.,.6,.15),t);
+float a=soft*clamp(vLife*1.4,0.,1.)*(vZ>0.?.5:1.);
+gl_FragColor=vec4(c,a);}`;
+function sys(max,spark){
+  const g=new THREE.BufferGeometry(),pos=new Float32Array(max*3),size=new Float32Array(max),life=new Float32Array(max);
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  g.setAttribute('aSize',new THREE.BufferAttribute(size,1));
+  g.setAttribute('aLife',new THREE.BufferAttribute(life,1));
+  const m=new THREE.ShaderMaterial({vertexShader:vs,fragmentShader:fs,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{uPx:{value:dpr},uDist:{value:DIST},uSpark:{value:spark?1:0}}});
+  const pts=new THREE.Points(g,m);pts.frustumCulled=false;scene.add(pts);
+  return {g,pos,size,life,max,list:[]};
+}
+const fl=sys(900,false),sp=sys(240,true);
+function write(S){
+  const L=S.list,n=Math.min(L.length,S.max);
+  for(let i=0;i<n;i++){const p=L[i];S.pos[i*3]=p.x;S.pos[i*3+1]=p.y;S.pos[i*3+2]=p.z;S.size[i]=p.s*p.k(p.life);S.life[i]=p.life}
+  S.g.setDrawRange(0,n);
+  S.g.attributes.position.needsUpdate=S.g.attributes.aSize.needsUpdate=S.g.attributes.aLife.needsUpdate=true;
+}
+const kF=l=>.35+l*.65,kS=l=>.6+l*.4;
+let t=0;
+frame=function(){
+  t+=.016;
+  if(fire.on&&!calm){
+    const f=fire.f,w=num.offsetWidth,n=Math.round(6+f*12);
+    for(let i=0;i<n&&fl.list.length<fl.max;i++){
+      const r0=0,bx=(R()-.5)*(w+14),y=-48,dec=(.022+R()*.026)/(.6+f*.5);
+      fl.list.push({a:R()*6.2832,da:.01+R()*.03,r0,r:r0,dr:0,rz:0,bx,bz:(R()-.5)*30,x:bx,y,z:0,vy:(.9+R()*1.6)*(.5+f*.7),life:1,dec,s:(18+R()*16)*(.6+f*.6),k:kF});
+    }
+    const ns=R()<(.25+f*.75)?Math.round(1+f*3):0;
+    for(let i=0;i<ns&&sp.list.length<sp.max;i++){
+      const a=R()*6.2832,c=Math.cos(a),sn=Math.sin(a);
+      sp.list.push({x:(R()-.5)*num.offsetWidth,y:-46,z:(R()-.5)*30,vx:(R()-.5)*4*(.7+f*.5),vy:1.5+R()*3,vz:(R()-.5)*2.5,life:1,dec:.016+R()*.02,s:3+R()*3,k:kS});
+    }
+  }
+  for(let i=fl.list.length-1;i>=0;i--){
+    const p=fl.list[i];p.life-=p.dec;
+    if(p.life<=0){fl.list.splice(i,1);continue}
+    p.a+=p.da;p.y+=p.vy;
+    p.x=p.bx+Math.sin(p.a)*5;p.z=p.bz+Math.cos(p.a)*5;
+  }
+  for(let i=sp.list.length-1;i>=0;i--){
+    const p=sp.list[i];p.life-=p.dec;
+    if(p.life<=0){sp.list.splice(i,1);continue}
+    p.vy-=.07;p.vx*=.985;p.x+=p.vx;p.y+=p.vy;p.z+=p.vz;
+  }
+  write(fl);write(sp);
+  cam.position.x=Math.sin(t*.9)*50;cam.position.y=Math.sin(t*.6)*18;cam.lookAt(0,0,0);
+  ren.render(scene,cam);
+};
+const loop=()=>{frame();requestAnimationFrame(loop)};
+loop();
+})();
+frame();
+set(1);
+</script>
+</body>
+</html>
